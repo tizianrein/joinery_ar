@@ -5,12 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Cut sequence</title>
 <link rel="icon" href="data:,">
+<script>
+  // AR in the browser needs WebXR.  Android and headsets have it.  An iPhone gets it through Variant Launch
+  // (launch.variant3d.com), an App Clip that runs this page with WebXR: put the SDK key of your Launch project here.
+  // With no key an iPhone falls back to Apple's own viewer, which only plays the sequence.
+  window.LAUNCH_KEY = "";
+  addEventListener("vlaunch-initialized", function (e) { window.LAUNCH = e.detail; });
+  if (window.LAUNCH_KEY) document.write('<script src="https://launchar.app/sdk/v1?key=' + encodeURIComponent(window.LAUNCH_KEY) + '"><\/script>');
+</script>
 <style>
   :root { --ink: #1b1c1e; --soft: #6d7075; --line: #d5d8dc; --paper: #ffffff; --blue: #2b4c9b; --orange: #f28a1e; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
   body { font-family: "Times New Roman", Times, serif; color: var(--ink); background: radial-gradient(120% 90% at 50% 38%, #ffffff 0%, #f3f5f7 45%, #dfe3e8 100%); -webkit-user-select: none; user-select: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #overlay { position: fixed; inset: 0; pointer-events: none; }
+  #overlay > * { pointer-events: auto; }
+  #overlay.ar { pointer-events: auto; background: transparent; touch-action: none; }
   #key { position: fixed; left: calc(18px + env(safe-area-inset-left)); top: calc(14px + env(safe-area-inset-top)); font-size: 26px; letter-spacing: 0.01em; }
   #dock { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 calc(18px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); max-width: 640px; margin: 0 auto; }
   #tag { height: 34px; display: flex; justify-content: center; align-items: center; pointer-events: none; }
@@ -36,6 +47,13 @@
   #count { min-width: 2.9em; text-align: center; font-size: 24px; font-variant-numeric: tabular-nums; }
   a.btn img { width: 28px; height: 28px; display: block; }
   a.btn[hidden] { display: none; }
+  #exit { position: fixed; right: calc(16px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); width: 46px; height: 46px; }
+  #exit[hidden], #move[hidden] { display: none; }
+  #overlay.ar #key { color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55); }
+  #overlay.ar #dock { padding-top: 6px; background: linear-gradient(rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.82) 34px); }
+  #overlay.ar #track .rail { background: rgba(27, 28, 30, 0.28); }
+  #overlay.ar #track i { background: rgba(27, 28, 30, 0.45); }
+  #overlay.ar #ar { display: none; }
   #wait { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--soft); pointer-events: none; }
   button:focus-visible, a.btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -46,8 +64,10 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="key"></div>
 <div id="wait"></div>
+<div id="overlay">
+<div id="key"></div>
+<button id="exit" hidden aria-label="Leave AR"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 <div id="dock">
   <div id="tag"><span></span></div>
   <div id="track"><div class="rail"></div><div class="fill"></div><b></b></div>
@@ -56,9 +76,11 @@
     <div id="count"></div>
     <button id="next" aria-label="Next cut"><svg class="play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><svg class="again" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4.5v4h4"/></svg></button>
     <div class="gap"></div>
+    <button id="move" hidden aria-label="Set it down somewhere else"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5"/></svg></button>
     <button id="apart" aria-label="Take the joint apart"><svg viewBox="0 0 24 24"><path d="M5 18.5h14M5 5.5h14M12 9v6M9.5 11l2.5-2.5 2.5 2.5M9.5 13l2.5 2.5 2.5-2.5"/></svg></button>
-    <a id="ar" class="btn" rel="ar" hidden aria-label="Show this step on the table"><img alt="AR" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1c1e' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3z'/%3E%3Cpath d='M4.5 7.3L12 11.6l7.5-4.3M12 11.6V21'/%3E%3C/svg%3E"></a>
+    <a id="ar" class="btn" rel="ar" hidden aria-label="Set it on the table in AR"><img alt="AR" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1c1e' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3z'/%3E%3Cpath d='M4.5 7.3L12 11.6l7.5-4.3M12 11.6V21'/%3E%3C/svg%3E"></a>
   </div>
+</div>
 </div>
 
 <script type="module">
@@ -89,17 +111,22 @@ const scene = new THREE.Scene();
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.5;   // soft reflections, for the steel
 scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc6b8, 0.75));
 const sun = new THREE.DirectionalLight(0xfff6ea, 2.6); sun.position.set(-5.5, 7, 1.6); sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 20 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
-scene.add(sun);
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; scene.add(sun, sun.target);
+function light(s, at) {                        // the sun and its shadow for a stage of size s (1 on the page, metres per section depth in AR) standing at `at`
+  sun.position.set(-5.5, 7, 1.6).multiplyScalar(s).add(at); sun.target.position.copy(at); sun.target.updateMatrixWorld();
+  Object.assign(sun.shadow.camera, { left: -5 * s, right: 5 * s, top: 5 * s, bottom: -5 * s, near: s, far: 20 * s }); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0004 * s; sun.shadow.normalBias = 0.02 * s;
+}
+light(1, new THREE.Vector3());
+const stage = new THREE.Group(); scene.add(stage);
 const fill = new THREE.DirectionalLight(0xdfe8ff, 0.55); fill.position.set(4, 3, -5); scene.add(fill);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.22 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.22 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; stage.add(ground);
 { // a soft dark patch where the piece stands
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = g.createRadialGradient(128, 128, 20, 128, 128, 128);
   r.addColorStop(0, 'rgba(30,34,40,0.30)'); r.addColorStop(0.55, 'rgba(30,34,40,0.10)'); r.addColorStop(1, 'rgba(30,34,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256);
   const m = new THREE.Mesh(new THREE.PlaneGeometry(D.blank[0] * 1.9, D.blank[2] * 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.002; scene.add(m);
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.002; stage.add(m);
 }
-const model = new THREE.Group(); model.position.fromArray(D.shift); scene.add(model);
+const model = new THREE.Group(); model.position.fromArray(D.shift); stage.add(model);
 
 // ---- wood: two drawn textures, along the grain and on the end grain -----------------------------------------------
 function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
@@ -236,6 +263,7 @@ const focus = new THREE.Vector3(0.25, D.blank[1] * 0.35, 0), radius = 0.5 * Math
 controls.target.copy(focus); controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false; controls.rotateSpeed = 0.8; controls.maxPolarAngle = Math.PI * 0.49; controls.minPolarAngle = 0.15;
 let home = 1, intro = hash.has('t') ? 1 : 0;
 function resize() {
+  if (renderer.xr.isPresenting) return;
   const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
   const half = THREE.MathUtils.degToRad(camera.fov / 2), fit = radius / Math.sin(Math.min(half, Math.atan(Math.tan(half) * camera.aspect)));
   home = fit * 0.9; controls.minDistance = home * 0.35; controls.maxDistance = home * 1.6; dirty = true;
@@ -248,12 +276,18 @@ addEventListener('resize', resize); resize(); place(intro);
 
 // ---- controls ---------------------------------------------------------------------------------------------------------
 const track = $('track'), fillBar = track.querySelector('.fill'), thumb = track.querySelector('b'), ticks = stops.map(s => { const i = document.createElement('i'); i.style.left = (100 * s / total) + '%'; track.insertBefore(i, thumb); return i; });
-const ar = $('ar'); if ((ar.relList.supports && ar.relList.supports('ar')) || hash.has('ar')) ar.hidden = false;
+const ar = $('ar'); let arMode = null;           // 'webxr': AR in this page; 'launch': open this page in the App Clip that has WebXR; 'quicklook': Apple's viewer plays the sequence
+async function findAR() {
+  const xrOK = navigator.xr && await navigator.xr.isSessionSupported('immersive-ar').catch(() => false);
+  arMode = xrOK ? 'webxr' : window.LAUNCH && window.LAUNCH.launchRequired && window.VLaunch ? 'launch' : (ar.relList.supports && ar.relList.supports('ar')) || hash.has('ar') ? 'quicklook' : null;
+  ar.hidden = !arMode; ar.setAttribute('href', arMode === 'quicklook' ? D.files.all : '#');
+}
+findAR(); addEventListener('vlaunch-initialized', findAR);
+ar.addEventListener('click', e => { if (arMode === 'webxr') { e.preventDefault(); enterAR(); } else if (arMode === 'launch') { e.preventDefault(); window.VLaunch.launch(); } });
 function setTime(t) { time = clamp(t, 0, total); dirty = true; }
 function ui() {
   const k = step(time), f = 100 * time / total; fillBar.style.width = f + '%'; thumb.style.left = f + '%'; ticks.forEach((e, i) => e.classList.toggle('done', stops[i] <= time + 1e-6));
   $('count').textContent = other && k === stops.length - 1 ? D.part + ' + ' + D.other : Math.min(k, n) + ' / ' + n;
-  const file = k === 0 ? D.files.all : k <= n ? D.files.cuts[k - 1] : D.files.joint; if (ar.getAttribute('href') !== file) ar.setAttribute('href', file);
   $('next').classList.toggle('end', time >= total - 1e-6); $('apart').classList.toggle('on', apartTo > 0); $('apart').style.display = other ? '' : 'none';
 }
 function scrub(e) { const r = track.getBoundingClientRect(); target = null; apartTo = 0; setTime(total * clamp((e.clientX - r.left) / r.width)); }
@@ -267,34 +301,88 @@ addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === ' ') 
 // a tap on a piece says which cut it belongs to
 const tag = $('tag').firstElementChild, ray = new THREE.Raycaster(); let tagOff = 0, down = null;
 const TOOL = { stopped: 'saw', through: 'saw', chisel: 'chisel' };
-function say(text) { tag.textContent = text; tag.classList.add('on'); clearTimeout(tagOff); tagOff = setTimeout(() => tag.classList.remove('on'), 2600); }
+function say(text, stay) { tag.textContent = text; tag.classList.add('on'); clearTimeout(tagOff); if (!stay) tagOff = setTimeout(() => tag.classList.remove('on'), 2600); }
 function shown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
-canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
-canvas.addEventListener('pointerup', e => {
-  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || performance.now() - down.t > 400) return;
-  ray.setFromCamera(new THREE.Vector2(2 * e.clientX / innerWidth - 1, 1 - 2 * e.clientY / innerHeight), camera);
+function tap(x, y, cam) {
+  ray.setFromCamera(new THREE.Vector2(2 * x / innerWidth - 1, 1 - 2 * y / innerHeight), cam);
   const hit = ray.intersectObjects(pick.filter(shown), false)[0]; if (!hit) return; const w = hit.object.userData.what;
   if (w.kind === 'cut') say('Cut ' + D.cuts[w.i].number + ', ' + TOOL[D.cuts[w.i].kind]);
   else if (w.kind === 'waste') { const by = D.cuts.find(c => c.number === waste[w.k].freedBy); say(by ? 'Waste, off with cut ' + by.number + ', ' + TOOL[by.kind] : 'Waste'); waste[w.k].flash = 1.6; }
   else say('Part ' + (w.kind === 'part' ? D.part : D.other));
   dirty = true;
+}
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+canvas.addEventListener('pointerup', e => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 8 && performance.now() - down.t <= 400) tap(e.clientX, e.clientY, camera); });
+
+// ---- AR: the same scene and the same controls, on the table -------------------------------------------------------------
+// The stage is set down where the ring is (a hit test against the surfaces the device finds), at D.section metres per
+// section depth.  One finger turns it, two fingers size it, a tap on a piece names its cut; the dock works as on the page.
+renderer.xr.enabled = true;
+const overlay = $('overlay'), ring = new THREE.Mesh(new THREE.RingGeometry(0.055, 0.07, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 }));
+ring.matrixAutoUpdate = false; ring.visible = false; scene.add(ring);
+let xr = null; const touches = new Map(); let gesture = null;
+function metres() { return D.section * xr.size; }
+async function enterAR() {
+  let session;
+  try { session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local'], optionalFeatures: ['hit-test', 'dom-overlay'], domOverlay: { root: overlay } }); }
+  catch (e) { say('AR did not start: ' + e.message); return; }
+  renderer.xr.setReferenceSpaceType('local'); await renderer.xr.setSession(session);
+  xr = { session, hit: null, placed: false, size: 1, dom: !!session.domOverlayState, eye: camera.position.clone(), look: camera.quaternion.clone() };
+  try { xr.hit = await session.requestHitTestSource({ space: await session.requestReferenceSpace('viewer') }); } catch (e) { xr.hit = null; }
+  controls.enabled = false; target = null; intro = 1; overlay.classList.add('ar'); $('exit').hidden = false; $('move').hidden = false; stage.visible = false; stage.scale.setScalar(metres());
+  say(xr.hit ? 'Point at the table, then tap' : 'Tap to set it down', true);
+  session.addEventListener('end', leaveAR);
+  session.addEventListener('select', () => { if (!xr || xr.dom) return; if (!xr.placed) setDown(); else $('next').click(); });      // without an overlay a tap is all there is
+}
+function leaveAR() {
+  camera.position.copy(xr.eye); camera.quaternion.copy(xr.look); camera.scale.set(1, 1, 1); camera.fov = 30;
+  xr = null; touches.clear(); overlay.classList.remove('ar'); $('exit').hidden = true; $('move').hidden = true; ring.visible = false; tag.classList.remove('on');
+  stage.visible = true; stage.position.set(0, 0, 0); stage.rotation.set(0, 0, 0); stage.scale.setScalar(1); light(1, stage.position); controls.enabled = true; resize(); dirty = true;
+}
+function setDown() {
+  const cam = renderer.xr.getCamera(), eye = new THREE.Vector3().setFromMatrixPosition(cam.matrixWorld);
+  if (ring.visible) stage.position.setFromMatrixPosition(ring.matrix);
+  else { const d = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld); d.y = 0; d.normalize(); stage.position.copy(eye).addScaledVector(d, 0.6); stage.position.y = eye.y - 0.45; }   // no surface found: in front, below the eye
+  stage.rotation.set(0, Math.atan2(eye.x - stage.position.x, eye.z - stage.position.z), 0); stage.scale.setScalar(metres()); light(metres(), stage.position);
+  xr.placed = true; stage.visible = true; ring.visible = false; tag.classList.remove('on');
+}
+$('exit').onclick = () => { if (xr) xr.session.end(); };
+$('move').onclick = () => { if (!xr) return; xr.placed = false; stage.visible = false; say(xr.hit ? 'Point at the table, then tap' : 'Tap to set it down', true); };
+overlay.addEventListener('beforexrselect', e => e.preventDefault());                 // touches on the overlay are handled here, not as XR select
+overlay.addEventListener('pointerdown', e => { if (!xr || e.target !== overlay) return; try { overlay.setPointerCapture(e.pointerId); } catch (err) {} touches.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now() }); gesture = null; });
+overlay.addEventListener('pointermove', e => {
+  const p = touches.get(e.pointerId); if (!xr || !p) return; const dx = e.clientX - p.x; p.x = e.clientX; p.y = e.clientY; if (!xr.placed) return;
+  if (touches.size === 1) stage.rotation.y += dx * 0.012;
+  else if (touches.size === 2) {
+    const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (!gesture) gesture = { d, size: xr.size };
+    xr.size = clamp(gesture.size * d / gesture.d, 0.3, 6); stage.scale.setScalar(metres()); light(metres(), stage.position);
+  }
 });
+function touchEnd(e) {
+  const p = touches.get(e.pointerId); if (!p) return; touches.delete(e.pointerId); gesture = null; if (!xr || e.type === 'pointercancel') return;
+  if (Math.hypot(e.clientX - p.x0, e.clientY - p.y0) <= 8 && performance.now() - p.t <= 400) { if (!xr.placed) setDown(); else tap(e.clientX, e.clientY, renderer.xr.getCamera()); }
+}
+overlay.addEventListener('pointerup', touchEnd); overlay.addEventListener('pointercancel', touchEnd);
 
 // ---- the loop -----------------------------------------------------------------------------------------------------------
 if (hash.has('t')) setTime(parseFloat(hash.get('t'))); if (hash.has('apart')) { apart = apartTo = 1; }
 $('wait').remove(); let last = performance.now();
-function frame(nowMs) {
+function frame(nowMs, xrFrame) {
   const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
-  if (intro < 1) { intro = Math.min(1, intro + dt / 1.3); place(intro); dirty = true; }
   if (target !== null) { time = Math.min(target, time + dt); if (time >= target) target = null; dirty = true; }
   if (time < total - 1e-6 && apartTo > 0 && target === null) apartTo = 0;
   if (Math.abs(apart - apartTo) > 1e-3) { apart += Math.sign(apartTo - apart) * Math.min(Math.abs(apartTo - apart), dt / 0.9); dirty = true; } else apart = apartTo;
   for (const w of waste) if (w.flash > 0) { w.flash -= dt; dirty = true; }
-  if (controls.update()) dirty = true;
+  if (xr) {
+    if (!xr.placed && xr.hit && xrFrame) { const r = xrFrame.getHitTestResults(xr.hit), pose = r.length && r[0].getPose(renderer.xr.getReferenceSpace()); ring.visible = !!pose; if (pose) ring.matrix.fromArray(pose.transform.matrix); }
+    dirty = true;
+  } else {
+    if (intro < 1) { intro = Math.min(1, intro + dt / 1.3); place(intro); dirty = true; }
+    if (controls.update()) dirty = true;
+  }
   if (dirty) { apply(time); ui(); renderer.render(scene, camera); dirty = false; }
-  requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+renderer.setAnimationLoop(frame);
 </script>
 </body>
 </html>
