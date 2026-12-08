@@ -64,6 +64,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 // The page draws what make.py wrote into scene.json: the parts, the waste pieces, the cuts and when each thing happens.
 // Nothing here decides an order, a direction or a shape.  Colours, tool markers, easing and the saw's stroke are this page's.
@@ -85,7 +86,8 @@ renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene();
-scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc6b8, 1.15));
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.5;   // soft reflections, for the steel
+scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc6b8, 0.75));
 const sun = new THREE.DirectionalLight(0xfff6ea, 2.6); sun.position.set(-5.5, 7, 1.6); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 20 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
 scene.add(sun);
@@ -155,26 +157,42 @@ const waste = D.waste.map((w, k) => {
   grp.add(solidSkin, glass); model.add(grp);
   return { grp, solidSkin, glass, gm, gl, way: w.way ? new THREE.Vector3().fromArray(w.way) : null, freed: w.freed, freedBy: w.freed_by, flash: 0 };
 });
-function piece(geo, mat, x, y, z, grp) {
-  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; grp.add(m);
-  const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.6 })); e.position.copy(m.position); e.rotation.copy(m.rotation); grp.add(e); return m;
+// The tools, in the cut's frame: the cutting edge on x = 0, advancing along +x, the cut's plane z = 0 (+z out of the part).
+// A hand saw (blade with teeth, closed grip, three nuts) and a bench chisel (bevelled blade, neck, ferrule, turned handle).
+// They show which tool makes the cut and where its edge is; their sizes are not the planner's.
+function toolMats() {
+  return { steel: new THREE.MeshStandardMaterial({ color: 0xe6eaee, roughness: 0.3, metalness: 0.78 }), brass: new THREE.MeshStandardMaterial({ color: 0xcfa64e, roughness: 0.3, metalness: 0.9 }),
+           wood: new THREE.MeshStandardMaterial({ color: 0x80563a, map: LONG, roughness: 0.5 }), dark: new THREE.MeshStandardMaterial({ color: 0x5b6067, roughness: 0.4, metalness: 0.8 }) };
 }
-function tool(kind, W) {                       // a marker for the tool in the cut's frame: its edge at x = 0, advancing along +x, the cut's plane z = 0
-  const g = new THREE.Group();
-  const steel = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.35, metalness: 0.25 }), dark = new THREE.MeshStandardMaterial({ color: 0x9aa1a9, roughness: 0.4, metalness: 0.3 });
-  const grip = new THREE.MeshStandardMaterial({ color: 0x6f4a2c, roughness: 0.7 }), band = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.4, metalness: 0.4 });
-  if (kind === 'chisel') {
-    piece(new THREE.BoxGeometry(0.42, 0.15, 0.022), steel, -0.21, 0, 0, g);
-    const f = piece(new THREE.CylinderGeometry(0.05, 0.04, 0.07, 20), band, -0.455, 0, 0, g); f.rotation.z = Math.PI / 2; g.children[g.children.length - 1].rotation.z = Math.PI / 2;
-    const h = piece(new THREE.CylinderGeometry(0.058, 0.05, 0.4, 20), grip, -0.69, 0, 0, g); h.rotation.z = Math.PI / 2; g.children[g.children.length - 1].rotation.z = Math.PI / 2;
-  } else {
-    const L = W + 0.7;
-    piece(new THREE.BoxGeometry(0.36, L, 0.008), steel, -0.18, 0, 0, g);
-    piece(new THREE.BoxGeometry(0.05, L, 0.03), dark, -0.335, 0, 0, g);
-    piece(new THREE.CylinderGeometry(0.04, 0.034, 0.75, 20), grip, -0.2, L / 2 + 0.375, 0, g);
-  }
+function put(grp, geo, mat) { const m = new THREE.Mesh(geo, mat); m.castShadow = true; grp.add(m); return m; }
+function saw(W) {
+  const g = new THREE.Group(), flat = new THREE.Group(), M = toolMats(); flat.rotation.z = Math.PI / 2; g.add(flat);      // drawn in (along the blade, up from the teeth)
+  const s0 = -W / 2 - 0.42, s1 = W / 2 + 0.5, pitch = 0.04, tooth = 0.024, blade = new THREE.Shape(); blade.moveTo(s0, 0);
+  for (let s = s0; s < s1 - 1e-6; s += pitch) { blade.lineTo(s + 0.3 * pitch, -tooth); blade.lineTo(Math.min(s + pitch, s1), 0); }
+  blade.lineTo(s1, 0.47); blade.lineTo(s0 + 0.07, 0.2); blade.lineTo(s0, 0.14); blade.closePath();
+  put(flat, new THREE.ExtrudeGeometry(blade, { depth: 0.008, bevelEnabled: false }).translate(0, 0, -0.004), M.steel);
+  const a = s1 - 0.07, h = new THREE.Shape(); h.moveTo(a, 0.02);
+  h.quadraticCurveTo(a + 0.10, -0.06, a + 0.26, -0.10); h.quadraticCurveTo(a + 0.37, -0.10, a + 0.34, 0.01); h.quadraticCurveTo(a + 0.47, 0.20, a + 0.40, 0.40);
+  h.quadraticCurveTo(a + 0.42, 0.50, a + 0.51, 0.56); h.quadraticCurveTo(a + 0.40, 0.61, a + 0.30, 0.53); h.quadraticCurveTo(a + 0.16, 0.50, a, 0.48); h.closePath();
+  const hole = new THREE.Path(); hole.absellipse(a + 0.215, 0.215, 0.068, 0.135, 0, Math.PI * 2, true, -0.22); h.holes.push(hole);
+  put(flat, new THREE.ExtrudeGeometry(h, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.016, bevelSize: 0.016, bevelSegments: 4, curveSegments: 24 }).translate(0, 0, -0.025), M.wood);
+  for (const [x, y] of [[0.055, 0.10], [0.055, 0.39], [0.085, 0.245]]) { const n = put(flat, new THREE.CylinderGeometry(0.022, 0.022, 0.092, 20), M.brass); n.rotation.x = Math.PI / 2; n.position.set(a + x, y, 0); }
   return g;
 }
+function chisel() {
+  const g = new THREE.Group(), tilt = new THREE.Group(), M = toolMats(); tilt.rotation.y = 0.2; g.add(tilt);               // held at a small angle, the handle clear of the wood
+  const side = new THREE.Shape(); side.moveTo(0, 0); side.lineTo(-0.09, 0.03); side.lineTo(-0.5, 0.03); side.lineTo(-0.5, 0); side.closePath();
+  const blade = put(tilt, new THREE.ExtrudeGeometry(side, { depth: 0.16, bevelEnabled: false }), M.steel); blade.rotation.x = Math.PI / 2; blade.position.y = 0.08;
+  const along = (geo, mat, x) => { const m = put(tilt, geo, mat); m.rotation.z = Math.PI / 2; m.position.set(x, 0, 0.015); return m; };
+  along(new THREE.CylinderGeometry(0.03, 0.019, 0.13, 20), M.steel, -0.56);
+  along(new THREE.CylinderGeometry(0.044, 0.044, 0.025, 24), M.dark, -0.635);
+  along(new THREE.CylinderGeometry(0.043, 0.04, 0.07, 24), M.brass, -0.68);
+  const pts = [[0.038, 0], [0.05, 0.05], [0.058, 0.15], [0.053, 0.27], [0.046, 0.34], [0.05, 0.38], [0.05, 0.41], [0.03, 0.425], [0, 0.427]].map(([r, y]) => new THREE.Vector2(r, y));
+  along(new THREE.LatheGeometry(pts, 28), M.wood, -0.715);
+  along(new THREE.CylinderGeometry(0.054, 0.054, 0.028, 24), M.dark, -0.715 - 0.39);
+  return g;
+}
+function tool(kind, W) { return kind === 'chisel' ? chisel() : saw(W); }
 const cuts = D.cuts.map((c, i) => {
   const R = c.R, basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(R[0][0], R[1][0], R[2][0]), new THREE.Vector3(R[0][1], R[1][1], R[2][1]), new THREE.Vector3(R[0][2], R[1][2], R[2][2]));
   const frame = new THREE.Group(); frame.position.fromArray(c.o); frame.quaternion.setFromRotationMatrix(basis); model.add(frame);
@@ -188,7 +206,7 @@ model.traverse(o => { if (o.isMesh && o.userData.what) pick.push(o); });
 // ---- the state at a time ------------------------------------------------------------------------------------------------
 const stops = D.stops, total = stops[stops.length - 1], n = D.cuts.length;
 let time = 0, target = null, apart = 0, apartTo = 0, dirty = true;
-function fadeTool(g, a) { g.visible = a > 0.01; g.traverse(o => { if (o.material) { o.material.transparent = a < 0.999; o.material.opacity = (o.isLineSegments ? 0.6 : 1) * a; } }); }
+function fadeTool(g, a) { g.visible = a > 0.01; g.traverse(o => { if (o.material) { o.material.transparent = a < 0.999; o.material.opacity = a; } }); }
 function apply(t) {
   let now = null; for (const c of cuts) if (c.t_mark <= t) now = c;                 // the cut at work, or the last one made
   waste.forEach((w, k) => {
@@ -202,7 +220,7 @@ function apply(t) {
     const p = clamp((t - c.t0) / (c.t1 - c.t0)); c.sheet.visible = t >= c.t0 && t <= c.t_gone + 0.02; c.sheet.scale.x = Math.max(p, 1e-3);
     const a = clamp((t - c.t_mark - 0.15) / 0.3) * (1 - clamp((t - c.t1 - D.post + 0.25) / 0.25));
     fadeTool(c.tool, t < c.t_mark || t > c.t1 + D.post ? 0 : a);
-    c.tool.position.set(c.length * p, c.saw && p > 0 && p < 1 ? 0.07 * Math.sin((t - c.t0) * 19) : 0, 0);
+    c.tool.position.set(c.length * p, c.saw && p > 0 && p < 1 ? 0.11 * Math.sin((t - c.t0) * 15) : 0, 0);
   }
   if (other) {
     const [a, b] = D.solids.other.arrive, s = 1 - ease((t - a) / (b - a)) + ease(apart);
@@ -222,7 +240,10 @@ function resize() {
   const half = THREE.MathUtils.degToRad(camera.fov / 2), fit = radius / Math.sin(Math.min(half, Math.atan(Math.tan(half) * camera.aspect)));
   home = fit * 0.9; controls.minDistance = home * 0.35; controls.maxDistance = home * 1.6; dirty = true;
 }
-function place(k) { const d = new THREE.Vector3(-0.62, 0.46, 0.78).normalize(); camera.position.copy(focus).addScaledVector(d, home * (1.35 - 0.35 * ease(k))); }
+function place(k) {
+  const d = new THREE.Vector3(-0.62, 0.46, 0.78).normalize(); if (hash.has('az')) d.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(parseFloat(hash.get('az'))));
+  camera.position.copy(focus).addScaledVector(d, home * (1.35 - 0.35 * ease(k)) * (parseFloat(hash.get('zoom')) || 1));
+}
 addEventListener('resize', resize); resize(); place(intro);
 
 // ---- controls ---------------------------------------------------------------------------------------------------------
