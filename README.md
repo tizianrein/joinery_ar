@@ -22,7 +22,7 @@ opened as a file from disk it cannot read `scene.json`. three.js is loaded from 
 
 AR in the page needs WebXR. An Android phone (Chrome) and headsets have it. iPhone Safari does not; there the
 page runs through Variant Launch (launch.variant3d.com), an App Clip that gives a page WebXR: create a project
-there, authorise the page's domain, and put the SDK key into `window.LAUNCH_KEY` at the top of `index.html`.
+there, authorise the page's domain, and put its SDK script tag (with the key) at the top of `index.html`.
 Without a key an iPhone opens the USDZ file in Apple's AR viewer, which only plays the sequence.
 
 ## What is shown

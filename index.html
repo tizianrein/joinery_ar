@@ -2,17 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+  // AR in the browser needs WebXR.  Android and headsets have it.  An iPhone gets it through Variant Launch
+  // (launch.variant3d.com), an App Clip that runs this page with WebXR; the script below is that project's SDK with its
+  // key.  redirect=true sends an iPhone straight to the App Clip.  Without the script an iPhone falls back to Apple's
+  // own viewer, which only plays the sequence.
+  addEventListener("vlaunch-initialized", function (e) { window.LAUNCH = e.detail; });
+</script>
+<script src="https://launchar.app/sdk/v1?key=HneyNoG7lU88HTf93C4jvRpJ4TK9buYZ&redirect=true"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Cut sequence</title>
 <link rel="icon" href="data:,">
-<script>
-  // AR in the browser needs WebXR.  Android and headsets have it.  An iPhone gets it through Variant Launch
-  // (launch.variant3d.com), an App Clip that runs this page with WebXR: put the SDK key of your Launch project here.
-  // With no key an iPhone falls back to Apple's own viewer, which only plays the sequence.
-  window.LAUNCH_KEY = "";
-  addEventListener("vlaunch-initialized", function (e) { window.LAUNCH = e.detail; });
-  if (window.LAUNCH_KEY) document.write('<script src="https://launchar.app/sdk/v1?key=' + encodeURIComponent(window.LAUNCH_KEY) + '"><\/script>');
-</script>
 <style>
   :root { --ink: #1b1c1e; --soft: #6d7075; --line: #d5d8dc; --paper: #ffffff; --blue: #2b4c9b; --orange: #f28a1e; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
