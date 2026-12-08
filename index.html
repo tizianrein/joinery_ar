@@ -2,50 +2,278 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SJ11 cut sequence in AR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Cut sequence</title>
+<link rel="icon" href="data:,">
 <style>
-  body { font-family: "Times New Roman", Times, serif; font-size: 18px; line-height: 1.4; color: #1c1c1a; background: #fff; max-width: 40em; margin: 0 auto; padding: 1.2em; }
-  h1 { font-size: 32px; font-weight: normal; margin: 0.6em 0 0.2em; }
-  h2 { font-size: 22px; font-weight: normal; margin: 1.6em 0 0.4em; }
-  img { max-width: 100%; height: auto; border: 1px solid #2a2a2a; border-radius: 6px; }
-  ol { padding-left: 1.4em; } li { margin: 0.35em 0; }
-  .note { color: #6b6b66; font-style: italic; }
-  .frees { color: #6b6b66; }
-  .tests a { display: inline-block; width: 30%; margin-right: 2%; vertical-align: top; color: inherit; font-size: 15px; text-decoration: none; }
-  i.c { display: inline-block; width: 0.8em; height: 0.8em; border: 1px solid #2a2a2a; margin-right: 0.3em; }
+  :root { --ink: #1b1c1e; --soft: #6d7075; --line: #d5d8dc; --paper: #ffffff; --blue: #2b4c9b; --orange: #f28a1e; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+  body { font-family: "Times New Roman", Times, serif; color: var(--ink); background: radial-gradient(120% 90% at 50% 38%, #ffffff 0%, #f3f5f7 45%, #dfe3e8 100%); -webkit-user-select: none; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #key { position: fixed; left: calc(18px + env(safe-area-inset-left)); top: calc(14px + env(safe-area-inset-top)); font-size: 26px; letter-spacing: 0.01em; }
+  #dock { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 calc(18px + env(safe-area-inset-right)) calc(16px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left)); max-width: 640px; margin: 0 auto; }
+  #tag { height: 34px; display: flex; justify-content: center; align-items: center; pointer-events: none; }
+  #tag span { font-size: 19px; padding: 5px 14px 6px; border-radius: 999px; background: rgba(27, 28, 30, 0.9); color: #fff; opacity: 0; transform: translateY(6px); transition: opacity 0.18s, transform 0.18s; white-space: nowrap; }
+  #tag span.on { opacity: 1; transform: none; }
+  #track { position: relative; height: 40px; margin: 2px 0 6px; touch-action: none; cursor: pointer; }
+  #track .rail, #track .fill { position: absolute; left: 0; top: 18px; height: 4px; border-radius: 2px; }
+  #track .rail { right: 0; background: var(--line); }
+  #track .fill { width: 0; background: var(--ink); }
+  #track i { position: absolute; top: 13px; width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; background: #aeb3b9; }
+  #track i.done { background: var(--ink); }
+  #track b { position: absolute; top: 9px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: var(--paper); border: 2px solid var(--ink); box-shadow: 0 2px 6px rgba(20, 24, 28, 0.22); }
+  #row { display: flex; align-items: center; gap: 10px; }
+  #row .gap { flex: 1; }
+  button, a.btn { flex: none; width: 52px; height: 52px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); color: var(--ink); padding: 0; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 3px 10px rgba(20, 24, 28, 0.10); transition: transform 0.08s, background 0.15s, color 0.15s; font: inherit; cursor: pointer; }
+  button:active, a.btn:active { transform: scale(0.92); }
+  button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #next { width: 62px; height: 62px; background: var(--ink); color: #fff; border-color: var(--ink); box-shadow: 0 6px 16px rgba(20, 24, 28, 0.28); }
+  #next svg.play { fill: currentColor; stroke: none; width: 26px; height: 26px; }
+  #next svg.again, #next.end svg.play { display: none; }
+  #next.end svg.again { display: block; }
+  #apart.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  #count { min-width: 2.9em; text-align: center; font-size: 24px; font-variant-numeric: tabular-nums; }
+  a.btn img { width: 28px; height: 28px; display: block; }
+  a.btn[hidden] { display: none; }
+  #wait { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--soft); pointer-events: none; }
+  button:focus-visible, a.btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
 </head>
 <body>
-<h1>SJ11 cut sequence in AR</h1>
-<p>Gerades Blatt mit Gratschnitt, part A: 7 cuts, work 5.32.</p>
-<p><a rel="ar" href="SJ11_A_cuts.usdz"><img src="poster.png" alt="SJ11 part A, a cut in progress"></a></p>
-<p>On an iPhone or iPad, open this page in Safari and tap the picture. Point the camera at a table and tap to set the model down. It is 25 cm long and plays in a loop of 29 s.</p>
-<p class="note">On other devices the picture only downloads the file.</p>
+<canvas id="view"></canvas>
+<div id="key"></div>
+<div id="wait"></div>
+<div id="dock">
+  <div id="tag"><span></span></div>
+  <div id="track"><div class="rail"></div><div class="fill"></div><b></b></div>
+  <div id="row">
+    <button id="prev" aria-label="One cut back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div id="count"></div>
+    <button id="next" aria-label="Next cut"><svg class="play" viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg><svg class="again" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4.5 4.5v4h4"/></svg></button>
+    <div class="gap"></div>
+    <button id="apart" aria-label="Take the joint apart"><svg viewBox="0 0 24 24"><path d="M5 18.5h14M5 5.5h14M12 9v6M9.5 11l2.5-2.5 2.5 2.5M9.5 13l2.5 2.5 2.5-2.5"/></svg></button>
+    <a id="ar" class="btn" rel="ar" hidden aria-label="Show this step on the table"><img alt="AR" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b1c1e' stroke-width='1.7' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M12 3l7.5 4.3v9.4L12 21l-7.5-4.3V7.3z'/%3E%3Cpath d='M4.5 7.3L12 11.6l7.5-4.3M12 11.6V21'/%3E%3C/svg%3E"></a>
+  </div>
+</div>
 
-<h2>Cuts</h2>
-<ol>
-<li>Saw along the grain on y = 0, from the end, the front or the back, and stop at 1.8294 from the end.</li>
-<li>Saw across the grain at 1.8294 from the end, from the top, the back or the front, and stop at y = 0: a rough cut, no face, to take the block off. <span class="frees">This frees the waste between the end and 1.8294 from the end, above y = 0.</span></li>
-<li>Saw at 56° to the grain on e = 34°·z, e from the end, from the front, the bottom, the end or the top, right through. <span class="frees">This frees the waste between the end and 0.3373 from the end, below y = 0, in front of z = 0.</span></li>
-<li>Saw at 56° to the grain on e = −34°·z, e from the end, from the back, the top, the end or the bottom, right through. <span class="frees">This frees the waste between the end and 0.3373 from the end, below y = 0, behind z = 0.</span></li>
-<li>Chisel out on e = 2 1/6 + 34°·z, e from the end, at 56° to the grain, from the back or the top; a saw cannot reach the stops at y = 0 and z = 0.</li>
-<li>Chisel out on y = 0, along the grain, from the front, the end or the back; a saw cannot reach 2 of its stops.</li>
-<li>Chisel out on e = 2 1/6 − 34°·z, e from the end, at 56° to the grain, from the top or the front; a saw cannot reach the stops at z = 0 and y = 0. <span class="frees">This frees the waste between 1.8294 and 2 1/6 from the end, above y = 0.</span></li>
-</ol>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-<h2>Colours</h2>
-<p><i class="c" style="background:#dbbd8c"></i>the part &nbsp; <i class="c" style="background:#edeae0"></i>waste &nbsp; <i class="c" style="background:#f2851a"></i>waste the cut works towards &nbsp; <i class="c" style="background:#2b4c9b"></i>the cut &nbsp; <i class="c" style="background:#f5f5f5"></i>marker for saw or chisel &nbsp; <i class="c" style="background:#a8855c"></i>part B</p>
-<p class="note">The plan comes from anyjoinery (cuts.plan). The white markers stand for the tools and are not models of them; the durations are fixed.</p>
+// The page draws what make.py wrote into scene.json: the parts, the waste pieces, the cuts and when each thing happens.
+// Nothing here decides an order, a direction or a shape.  Colours, tool markers, easing and the saw's stroke are this page's.
+const $ = id => document.getElementById(id);
+const INK = 0x1b1c1e, BLUE = 0x2b4c9b, ORANGE = 0xf28a1e;
+const hash = new URLSearchParams(location.hash.slice(1));
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = x => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
 
-<h2>Tests</h2>
-<p>Three small files, each with one thing more than the one before, to find what the viewer does not take.</p>
-<p class="tests">
-<a rel="ar" href="tests/test_1_solid.usdz"><img src="tests/test_1_solid.png" alt="test 1"></a>
-<a rel="ar" href="tests/test_2_see_through.usdz"><img src="tests/test_2_see_through.png" alt="test 2"></a>
-<a rel="ar" href="tests/test_3_motion.usdz"><img src="tests/test_3_motion.png" alt="test 3"></a>
-<br>
-<a>1 both parts, solid, still</a><a>2 see-through waste, still</a><a>3 part B set down</a>
-</p>
+let D;
+try { D = await (await fetch('scene.json')).json(); }
+catch (e) { $('wait').textContent = 'scene.json is missing: run make.py and open the page from a web address.'; throw e; }
+document.title = D.key; $('key').textContent = D.key;
+
+// ---- renderer, light, ground ---------------------------------------------------------------------------------------
+const canvas = $('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: hash.has('t') });
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene();
+scene.add(new THREE.HemisphereLight(0xffffff, 0xcfc6b8, 1.15));
+const sun = new THREE.DirectionalLight(0xfff6ea, 2.6); sun.position.set(-5.5, 7, 1.6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 1, far: 20 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 5;
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xdfe8ff, 0.55); fill.position.set(4, 3, -5); scene.add(fill);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.22 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+{ // a soft dark patch where the piece stands
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = g.createRadialGradient(128, 128, 20, 128, 128, 128);
+  r.addColorStop(0, 'rgba(30,34,40,0.30)'); r.addColorStop(0.55, 'rgba(30,34,40,0.10)'); r.addColorStop(1, 'rgba(30,34,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(D.blank[0] * 1.9, D.blank[2] * 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.002; scene.add(m);
+}
+const model = new THREE.Group(); model.position.fromArray(D.shift); scene.add(model);
+
+// ---- wood: two drawn textures, along the grain and on the end grain -----------------------------------------------
+function rng(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+function texture(draw) {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 512); draw(g);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+const LONG = texture(g => {
+  const r = rng(7);
+  for (let i = 0; i < 150; i++) {
+    const y = r() * 512, a = 0.04 + r() * 0.13, w = 0.6 + r() * 2.2, wob = 2 + r() * 5, ph = r() * 6.28;
+    g.strokeStyle = `rgba(${96 + r() * 40 | 0},${62 + r() * 26 | 0},${30 + r() * 16 | 0},${a})`; g.lineWidth = w; g.beginPath();
+    for (let x = 0; x <= 512; x += 16) { const yy = y + Math.sin(x / 512 * 6.28 + ph) * wob; x ? g.lineTo(x, yy) : g.moveTo(x, yy); }
+    g.stroke();
+  }
+});
+const END = texture(g => {
+  const r = rng(11); g.fillStyle = 'rgba(120,80,40,0.10)'; g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 46; i++) { g.strokeStyle = `rgba(92,58,28,${0.10 + r() * 0.16})`; g.lineWidth = 1 + r() * 2.4; g.beginPath(); g.ellipse(256 + r() * 6, 620 + r() * 6, 60 + i * 17, 54 + i * 16, 0, 0, 6.2832); g.stroke(); }
+});
+function wood(tris) {                         // the triangles of a surface as two geometries: faces along the grain, faces across it
+  const P = [[], []], U = [[], []], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), n = new THREE.Vector3();
+  for (let i = 0; i < tris.length; i += 9) {
+    a.fromArray(tris, i); b.fromArray(tris, i + 3); c.fromArray(tris, i + 6); n.copy(b).sub(a).cross(c.clone().sub(a)).normalize();
+    const e = Math.abs(n.x) > 0.6 ? 1 : 0, flat = Math.abs(n.y) > Math.abs(n.z);
+    for (const p of [a, b, c]) { P[e].push(p.x, p.y, p.z); e ? U[e].push(p.z * 0.85 + 0.5, p.y * 0.85 + 0.5) : U[e].push(p.x * 0.42 + 0.13, (flat ? p.z : p.y) * 0.9 + 0.5); }
+  }
+  return P.map((p, e) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U[e], 2)); g.computeVertexNormals(); return g; });
+}
+function plain(tris) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tris, 3)); g.computeVertexNormals(); return g; }
+function lines(edges, colour, opacity) {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(edges, 3));
+  return new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity }));
+}
+function timber(solid, colour, what) {        // a solid of wood with its outline; `what` is told to a tap
+  const grp = new THREE.Group(), mats = [];
+  wood(solid.tris).forEach((g, e) => {
+    if (!g.attributes.position.count) return;
+    const m = new THREE.MeshStandardMaterial({ color: colour, map: e ? END : LONG, roughness: 0.82, metalness: 0 }); mats.push(m);
+    const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.userData.what = what; grp.add(mesh);
+  });
+  grp.add(lines(solid.edges, INK, 0.55)); grp.userData.mats = mats; return grp;
+}
+
+// ---- what there is --------------------------------------------------------------------------------------------------
+const pick = [];
+const part = timber(D.solids.part, 0xdcbd8e, { kind: 'part' }); model.add(part);
+const other = D.solids.other ? timber(D.solids.other, 0xc79d6c, { kind: 'other' }) : null; if (other) model.add(other);
+const waste = D.waste.map((w, k) => {
+  const grp = new THREE.Group(), what = { kind: 'waste', k };
+  const solidSkin = timber(w, 0xf1e6d2, what);
+  const glass = new THREE.Group(), gm = new THREE.MeshStandardMaterial({ color: ORANGE, transparent: true, opacity: 0.4, roughness: 0.5, depthWrite: false, side: THREE.DoubleSide });
+  const gmesh = new THREE.Mesh(plain(w.tris), gm); gmesh.castShadow = true; gmesh.userData.what = what; gmesh.renderOrder = 2; glass.add(gmesh);
+  const gl = lines(w.edges, 0xb85c00, 0.9); glass.add(gl);
+  grp.add(solidSkin, glass); model.add(grp);
+  return { grp, solidSkin, glass, gm, gl, way: w.way ? new THREE.Vector3().fromArray(w.way) : null, freed: w.freed, freedBy: w.freed_by, flash: 0 };
+});
+function piece(geo, mat, x, y, z, grp) {
+  const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; grp.add(m);
+  const e = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.6 })); e.position.copy(m.position); e.rotation.copy(m.rotation); grp.add(e); return m;
+}
+function tool(kind, W) {                       // a marker for the tool in the cut's frame: its edge at x = 0, advancing along +x, the cut's plane z = 0
+  const g = new THREE.Group();
+  const steel = new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.35, metalness: 0.25 }), dark = new THREE.MeshStandardMaterial({ color: 0x9aa1a9, roughness: 0.4, metalness: 0.3 });
+  const grip = new THREE.MeshStandardMaterial({ color: 0x6f4a2c, roughness: 0.7 }), band = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.4, metalness: 0.4 });
+  if (kind === 'chisel') {
+    piece(new THREE.BoxGeometry(0.42, 0.15, 0.022), steel, -0.21, 0, 0, g);
+    const f = piece(new THREE.CylinderGeometry(0.05, 0.04, 0.07, 20), band, -0.455, 0, 0, g); f.rotation.z = Math.PI / 2; g.children[g.children.length - 1].rotation.z = Math.PI / 2;
+    const h = piece(new THREE.CylinderGeometry(0.058, 0.05, 0.4, 20), grip, -0.69, 0, 0, g); h.rotation.z = Math.PI / 2; g.children[g.children.length - 1].rotation.z = Math.PI / 2;
+  } else {
+    const L = W + 0.7;
+    piece(new THREE.BoxGeometry(0.36, L, 0.008), steel, -0.18, 0, 0, g);
+    piece(new THREE.BoxGeometry(0.05, L, 0.03), dark, -0.335, 0, 0, g);
+    piece(new THREE.CylinderGeometry(0.04, 0.034, 0.75, 20), grip, -0.2, L / 2 + 0.375, 0, g);
+  }
+  return g;
+}
+const cuts = D.cuts.map((c, i) => {
+  const R = c.R, basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(R[0][0], R[1][0], R[2][0]), new THREE.Vector3(R[0][1], R[1][1], R[2][1]), new THREE.Vector3(R[0][2], R[1][2], R[2][2]));
+  const frame = new THREE.Group(); frame.position.fromArray(c.o); frame.quaternion.setFromRotationMatrix(basis); model.add(frame);
+  const sm = new THREE.MeshBasicMaterial({ color: BLUE, transparent: true, opacity: 0.92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  const sheet = new THREE.Mesh(plain(c.tris), sm); sheet.userData.what = { kind: 'cut', i }; sheet.renderOrder = 1; frame.add(sheet);
+  const t = tool(c.kind, c.width); frame.add(t);
+  return { ...c, frame, sheet, sm, tool: t, saw: c.kind !== 'chisel' };
+});
+model.traverse(o => { if (o.isMesh && o.userData.what) pick.push(o); });
+
+// ---- the state at a time ------------------------------------------------------------------------------------------------
+const stops = D.stops, total = stops[stops.length - 1], n = D.cuts.length;
+let time = 0, target = null, apart = 0, apartTo = 0, dirty = true;
+function fadeTool(g, a) { g.visible = a > 0.01; g.traverse(o => { if (o.material) { o.material.transparent = a < 0.999; o.material.opacity = (o.isLineSegments ? 0.6 : 1) * a; } }); }
+function apply(t) {
+  let now = null; for (const c of cuts) if (c.t_mark <= t) now = c;                 // the cut at work, or the last one made
+  waste.forEach((w, k) => {
+    const gone = w.freed && t > w.freed[1], active = (now && now.works.includes(k)) || w.flash > 0, leave = w.freed ? clamp((t - w.freed[0]) / (w.freed[1] - w.freed[0])) : 0;
+    w.grp.visible = !gone; if (gone) return;
+    w.solidSkin.visible = !active; w.glass.visible = active;
+    w.grp.position.copy(w.way || new THREE.Vector3()).multiplyScalar(D.out * ease(leave));
+    const a = 1 - clamp((leave - 0.55) / 0.45); w.gm.opacity = 0.4 * a; w.gl.material.opacity = 0.9 * a;
+  });
+  for (const c of cuts) {
+    const p = clamp((t - c.t0) / (c.t1 - c.t0)); c.sheet.visible = t >= c.t0 && t <= c.t_gone + 0.02; c.sheet.scale.x = Math.max(p, 1e-3);
+    const a = clamp((t - c.t_mark - 0.15) / 0.3) * (1 - clamp((t - c.t1 - D.post + 0.25) / 0.25));
+    fadeTool(c.tool, t < c.t_mark || t > c.t1 + D.post ? 0 : a);
+    c.tool.position.set(c.length * p, c.saw && p > 0 && p < 1 ? 0.07 * Math.sin((t - c.t0) * 19) : 0, 0);
+  }
+  if (other) {
+    const [a, b] = D.solids.other.arrive, s = 1 - ease((t - a) / (b - a)) + ease(apart);
+    other.visible = t >= a - 0.25; other.position.fromArray(D.solids.other.way).multiplyScalar(D.out * s);
+    const o = clamp((t - a + 0.25) / 0.25); other.userData.mats.forEach(m => { m.transparent = o < 1; m.opacity = o; });
+  }
+}
+function step(t) { if (t <= stops[0] + 1e-6) return 0; for (let i = 1; i < stops.length; i++) if (t <= stops[i] + 1e-6) return i; return stops.length - 1; }
+
+// ---- camera -------------------------------------------------------------------------------------------------------------
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100), controls = new OrbitControls(camera, canvas);
+const focus = new THREE.Vector3(0.25, D.blank[1] * 0.35, 0), radius = 0.5 * Math.hypot(D.blank[0] * 1.3, D.blank[1] * 2.2, D.blank[2]);
+controls.target.copy(focus); controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false; controls.rotateSpeed = 0.8; controls.maxPolarAngle = Math.PI * 0.49; controls.minPolarAngle = 0.15;
+let home = 1, intro = hash.has('t') ? 1 : 0;
+function resize() {
+  const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+  const half = THREE.MathUtils.degToRad(camera.fov / 2), fit = radius / Math.sin(Math.min(half, Math.atan(Math.tan(half) * camera.aspect)));
+  home = fit * 0.9; controls.minDistance = home * 0.35; controls.maxDistance = home * 1.6; dirty = true;
+}
+function place(k) { const d = new THREE.Vector3(-0.62, 0.46, 0.78).normalize(); camera.position.copy(focus).addScaledVector(d, home * (1.35 - 0.35 * ease(k))); }
+addEventListener('resize', resize); resize(); place(intro);
+
+// ---- controls ---------------------------------------------------------------------------------------------------------
+const track = $('track'), fillBar = track.querySelector('.fill'), thumb = track.querySelector('b'), ticks = stops.map(s => { const i = document.createElement('i'); i.style.left = (100 * s / total) + '%'; track.insertBefore(i, thumb); return i; });
+const ar = $('ar'); if ((ar.relList.supports && ar.relList.supports('ar')) || hash.has('ar')) ar.hidden = false;
+function setTime(t) { time = clamp(t, 0, total); dirty = true; }
+function ui() {
+  const k = step(time), f = 100 * time / total; fillBar.style.width = f + '%'; thumb.style.left = f + '%'; ticks.forEach((e, i) => e.classList.toggle('done', stops[i] <= time + 1e-6));
+  $('count').textContent = other && k === stops.length - 1 ? D.part + ' + ' + D.other : Math.min(k, n) + ' / ' + n;
+  const file = k === 0 ? D.files.all : k <= n ? D.files.cuts[k - 1] : D.files.joint; if (ar.getAttribute('href') !== file) ar.setAttribute('href', file);
+  $('next').classList.toggle('end', time >= total - 1e-6); $('apart').classList.toggle('on', apartTo > 0); $('apart').style.display = other ? '' : 'none';
+}
+function scrub(e) { const r = track.getBoundingClientRect(); target = null; apartTo = 0; setTime(total * clamp((e.clientX - r.left) / r.width)); }
+track.addEventListener('pointerdown', e => { track.setPointerCapture(e.pointerId); scrub(e); });
+track.addEventListener('pointermove', e => { if (track.hasPointerCapture(e.pointerId)) scrub(e); });
+$('next').onclick = () => { apartTo = 0; if (target !== null) { setTime(target); target = null; return; } const s = stops.find(s => s > time + 0.02); if (s === undefined) { setTime(0); return; } target = s; };
+$('prev').onclick = () => { apartTo = 0; target = null; const s = [...stops].reverse().find(s => s < time - 0.02); setTime(s === undefined ? 0 : s); };
+$('apart').onclick = () => { if (!other) return; if (time < total - 1e-6) { target = null; setTime(total); } apartTo = apartTo > 0 ? 0 : 1; dirty = true; };
+addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === ' ') $('next').click(); if (e.key === 'ArrowLeft') $('prev').click(); });
+
+// a tap on a piece says which cut it belongs to
+const tag = $('tag').firstElementChild, ray = new THREE.Raycaster(); let tagOff = 0, down = null;
+const TOOL = { stopped: 'saw', through: 'saw', chisel: 'chisel' };
+function say(text) { tag.textContent = text; tag.classList.add('on'); clearTimeout(tagOff); tagOff = setTimeout(() => tag.classList.remove('on'), 2600); }
+function shown(o) { for (; o; o = o.parent) if (!o.visible) return false; return true; }
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+canvas.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || performance.now() - down.t > 400) return;
+  ray.setFromCamera(new THREE.Vector2(2 * e.clientX / innerWidth - 1, 1 - 2 * e.clientY / innerHeight), camera);
+  const hit = ray.intersectObjects(pick.filter(shown), false)[0]; if (!hit) return; const w = hit.object.userData.what;
+  if (w.kind === 'cut') say('Cut ' + D.cuts[w.i].number + ', ' + TOOL[D.cuts[w.i].kind]);
+  else if (w.kind === 'waste') { const by = D.cuts.find(c => c.number === waste[w.k].freedBy); say(by ? 'Waste, off with cut ' + by.number + ', ' + TOOL[by.kind] : 'Waste'); waste[w.k].flash = 1.6; }
+  else say('Part ' + (w.kind === 'part' ? D.part : D.other));
+  dirty = true;
+});
+
+// ---- the loop -----------------------------------------------------------------------------------------------------------
+if (hash.has('t')) setTime(parseFloat(hash.get('t'))); if (hash.has('apart')) { apart = apartTo = 1; }
+$('wait').remove(); let last = performance.now();
+function frame(nowMs) {
+  const dt = Math.min(0.05, (nowMs - last) / 1000); last = nowMs;
+  if (intro < 1) { intro = Math.min(1, intro + dt / 1.3); place(intro); dirty = true; }
+  if (target !== null) { time = Math.min(target, time + dt); if (time >= target) target = null; dirty = true; }
+  if (time < total - 1e-6 && apartTo > 0 && target === null) apartTo = 0;
+  if (Math.abs(apart - apartTo) > 1e-3) { apart += Math.sign(apartTo - apart) * Math.min(Math.abs(apartTo - apart), dt / 0.9); dirty = true; } else apart = apartTo;
+  for (const w of waste) if (w.flash > 0) { w.flash -= dt; dirty = true; }
+  if (controls.update()) dirty = true;
+  if (dirty) { apply(time); ui(); renderer.render(scene, camera); dirty = false; }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
 </body>
 </html>
