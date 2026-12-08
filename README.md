@@ -25,6 +25,10 @@ page runs through Variant Launch (launch.variant3d.com), an App Clip that gives 
 there, authorise the page's domain, and put its SDK script tag (with the key) at the top of `index.html`.
 Without a key an iPhone opens the USDZ file in Apple's AR viewer, which only plays the sequence.
 
+On a phone with AR the page starts AR by itself, or on the first tap anywhere if the browser wants a touch first.
+On an iPhone the App Clip card of Launch comes before that; a launch link or QR code from the Launch dashboard, if
+the plan has one, opens that card without the page loading in Safari first.
+
 ## What is shown
 
 Read from anyjoinery: the two parts, the cuts in their order with kerf, kind, side and stop line, the waste

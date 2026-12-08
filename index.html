@@ -48,7 +48,11 @@
   a.btn img { width: 28px; height: 28px; display: block; }
   a.btn[hidden] { display: none; }
   #exit { position: fixed; right: calc(16px + env(safe-area-inset-right)); top: calc(12px + env(safe-area-inset-top)); width: 46px; height: 46px; }
-  #exit[hidden], #move[hidden] { display: none; }
+  #exit[hidden], #move[hidden], #lift[hidden] { display: none; }
+  #lift { position: fixed; right: calc(14px + env(safe-area-inset-right)); top: 50%; width: 56px; height: 168px; margin-top: -84px; border-radius: 28px; background: rgba(255, 255, 255, 0.28); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55); touch-action: none; }
+  #lift b { position: absolute; left: 4px; top: 60px; width: 48px; height: 48px; border-radius: 50%; background: #fff; box-shadow: 0 3px 10px rgba(20, 24, 28, 0.3); display: flex; align-items: center; justify-content: center; transition: top 0.15s; }
+  #lift.held b { transition: none; }
+  #lift svg { width: 22px; height: 22px; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   #overlay.ar #key { color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55); }
   #overlay.ar #track { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5)); }
   #overlay.ar #track .rail { background: rgba(255, 255, 255, 0.45); }
@@ -58,6 +62,8 @@
   #overlay.ar #track b { border-color: #fff; background: #fff; }
   #overlay.ar #count { color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
   #overlay.ar #ar { display: none; }
+  #start { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.6); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); font-size: 34px; cursor: pointer; }
+  #start[hidden] { display: none; }
   #wait { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--soft); pointer-events: none; }
   button:focus-visible, a.btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -69,9 +75,11 @@
 <body>
 <canvas id="view"></canvas>
 <div id="wait"></div>
+<div id="start" hidden>Tap to start</div>
 <div id="overlay">
 <div id="key"></div>
 <button id="exit" hidden aria-label="Leave AR"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div id="lift" hidden aria-label="Lift or lower the piece"><b><svg viewBox="0 0 24 24"><path d="M7 9l5-5 5 5M7 15l5 5 5-5"/></svg></b></div>
 <div id="dock">
   <div id="tag"><span></span></div>
   <div id="track"><div class="rail"></div><div class="fill"></div><b></b></div>
@@ -124,11 +132,12 @@ light(1, new THREE.Vector3());
 const stage = new THREE.Group(); scene.add(stage);
 const fill = new THREE.DirectionalLight(0xdfe8ff, 0.55); fill.position.set(4, 3, -5); scene.add(fill);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: 0.22 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; stage.add(ground);
+let patch;
 { // a soft dark patch where the piece stands
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), r = g.createRadialGradient(128, 128, 20, 128, 128, 128);
   r.addColorStop(0, 'rgba(30,34,40,0.30)'); r.addColorStop(0.55, 'rgba(30,34,40,0.10)'); r.addColorStop(1, 'rgba(30,34,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 256, 256);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(D.blank[0] * 1.9, D.blank[2] * 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.position.y = 0.002; stage.add(m);
+  patch = new THREE.Mesh(new THREE.PlaneGeometry(D.blank[0] * 1.9, D.blank[2] * 3.4), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
+  patch.rotation.x = -Math.PI / 2; patch.position.y = 0.002; stage.add(patch);
 }
 const model = new THREE.Group(); model.position.fromArray(D.shift); stage.add(model);
 
@@ -189,7 +198,7 @@ const waste = D.waste.map((w, k) => {
   const gmesh = new THREE.Mesh(plain(w.tris), gm); gmesh.castShadow = true; gmesh.userData.what = what; gmesh.renderOrder = 2; glass.add(gmesh);
   const gl = lines(w.edges, 0xb85c00, 0.9); glass.add(gl);
   grp.add(solidSkin, glass); model.add(grp);
-  return { grp, solidSkin, glass, gm, gl, way: w.way ? new THREE.Vector3().fromArray(w.way) : null, freed: w.freed, freedBy: w.freed_by, flash: 0 };
+  return { grp, solidSkin, glass, gm, gmesh, gl, way: w.way ? new THREE.Vector3().fromArray(w.way) : null, freed: w.freed, freedBy: w.freed_by, flash: 0 };
 });
 // The tools, in the cut's frame: the cutting edge on x = 0, advancing along +x, the cut's plane z = 0 (+z out of the part).
 // A hand saw (blade with teeth, closed grip, three nuts) and a bench chisel (bevelled blade, neck, ferrule, turned handle).
@@ -246,11 +255,11 @@ function apply(t) {
   let now = null; for (const c of cuts) if (c.t_mark <= t) now = c;                 // the cut at work, or the last one made
   let state = block[0]; for (const b of block) { b.l.visible = false; if (b.t <= t + 1e-9) state = b; } state.l.visible = true;
   waste.forEach((w, k) => {
-    const gone = w.freed && t > w.freed[1], active = (now && now.works.includes(k)) || w.flash > 0, leave = w.freed ? clamp((t - w.freed[0]) / (w.freed[1] - w.freed[0])) : 0;
+    const gone = w.freed && t >= w.freed[1] - 1e-6, active = (now && now.works.includes(k)) || w.flash > 0, leave = w.freed ? clamp((t - w.freed[0]) / (w.freed[1] - w.freed[0])) : 0;
     w.grp.visible = !gone; if (gone) return;
     w.solidSkin.visible = !active; w.glass.visible = active;
     w.grp.position.copy(w.way || new THREE.Vector3()).multiplyScalar(D.out * ease(leave));
-    const a = 1 - clamp((leave - 0.55) / 0.45); w.gm.opacity = 0.4 * a; w.gl.material.opacity = 0.9 * a;
+    const a = 1 - clamp((leave - 0.55) / 0.45); w.gm.opacity = 0.4 * a; w.gl.material.opacity = 0.9 * a; w.gmesh.castShadow = a > 0.999;   // a piece that fades casts no shadow
   });
   for (const c of cuts) {
     const p = clamp((t - c.t0) / (c.t1 - c.t0)); c.sheet.visible = t >= c.t0 && t <= c.t_gone + 0.02; c.sheet.scale.x = Math.max(p, 1e-3);
@@ -291,7 +300,13 @@ async function findAR() {
   arMode = xrOK ? 'webxr' : window.LAUNCH && window.LAUNCH.launchRequired && window.VLaunch ? 'launch' : (ar.relList.supports && ar.relList.supports('ar')) || hash.has('ar') ? 'quicklook' : null;
   ar.hidden = !arMode; ar.setAttribute('href', arMode === 'quicklook' ? D.files.all : '#');
 }
-findAR(); addEventListener('vlaunch-initialized', findAR);
+let went = false;
+async function straightIn() {
+  await findAR(); if (went || arMode !== 'webxr' || hash.has('t') || !(matchMedia('(pointer: coarse)').matches || hash.has('xr'))) return; went = true;
+  if (await enterAR(true)) return;
+  const start = $('start'); start.hidden = false; start.onclick = async () => { start.hidden = true; await enterAR(); };
+}
+addEventListener('vlaunch-initialized', straightIn);
 ar.addEventListener('click', e => { if (arMode === 'webxr') { e.preventDefault(); enterAR(); } else if (arMode === 'launch') { e.preventDefault(); window.VLaunch.launch(); } });
 function setTime(t) { time = clamp(t, 0, total); dirty = true; }
 function ui() {
@@ -331,24 +346,30 @@ const overlay = $('overlay'), ring = new THREE.Mesh(new THREE.RingGeometry(0.055
 ring.matrixAutoUpdate = false; ring.visible = false; scene.add(ring);
 let xr = null; const touches = new Map(); let gesture = null;
 function metres() { return D.section * xr.size; }
-async function enterAR() {
+function raise(h) {                            // the piece h metres above the surface it was set down on; its shadow stays on that surface (below it, the surface comes along)
+  const y = xr ? h / metres() : 0; model.position.y = D.shift[1] + y; ground.position.y = Math.min(0, y); patch.position.y = ground.position.y + 0.002;
+  patch.material.opacity = 1 / (1 + 3 * Math.max(0, y)); dirty = true;
+}
+async function enterAR(quiet) {
+  if (xr) return true;
   let session;
   try { session = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['local'], optionalFeatures: ['hit-test', 'dom-overlay'], domOverlay: { root: overlay } }); }
-  catch (e) { say('AR did not start: ' + e.message); return; }
+  catch (e) { if (!quiet) say('AR did not start: ' + e.message); return false; }
   // the picture at the screen's own resolution where the device allows it (the default is often coarser)
   let sharp = Math.min(devicePixelRatio || 1, 3); try { sharp = Math.max(sharp, Math.min(XRWebGLLayer.getNativeFramebufferScaleFactor(session), 3)); } catch (e) {}
   renderer.xr.setFramebufferScaleFactor(sharp);
   renderer.xr.setReferenceSpaceType('local'); await renderer.xr.setSession(session);
-  xr = { session, hit: null, placed: false, size: 1, dom: !!session.domOverlayState, eye: camera.position.clone(), look: camera.quaternion.clone() };
+  xr = { session, hit: null, placed: false, size: 1, lift: 0, push: 0, dom: !!session.domOverlayState, eye: camera.position.clone(), look: camera.quaternion.clone() };
   try { xr.hit = await session.requestHitTestSource({ space: await session.requestReferenceSpace('viewer') }); } catch (e) { xr.hit = null; }
-  controls.enabled = false; target = null; intro = 1; overlay.classList.add('ar'); $('exit').hidden = false; $('move').hidden = false; stage.visible = false; stage.scale.setScalar(metres());
+  controls.enabled = false; target = null; intro = 1; overlay.classList.add('ar'); $('exit').hidden = false; $('move').hidden = false; $('lift').hidden = false; stage.visible = false; stage.scale.setScalar(metres());
   say(xr.hit ? 'Point at the table, then tap' : 'Tap to set it down', true);
   session.addEventListener('end', leaveAR);
   session.addEventListener('select', () => { if (!xr || xr.dom) return; if (!xr.placed) setDown(); else $('next').click(); });      // without an overlay a tap is all there is
+  return true;
 }
 function leaveAR() {
   camera.position.copy(xr.eye); camera.quaternion.copy(xr.look); camera.scale.set(1, 1, 1); camera.fov = 30;
-  xr = null; touches.clear(); overlay.classList.remove('ar'); $('exit').hidden = true; $('move').hidden = true; ring.visible = false; tag.classList.remove('on');
+  xr = null; touches.clear(); overlay.classList.remove('ar'); $('exit').hidden = true; $('move').hidden = true; $('lift').hidden = true; raise(0); ring.visible = false; tag.classList.remove('on');
   stage.visible = true; stage.position.set(0, 0, 0); stage.rotation.set(0, 0, 0); stage.scale.setScalar(1); light(1, stage.position); controls.enabled = true; resize(); dirty = true;
 }
 function setDown() {
@@ -356,10 +377,16 @@ function setDown() {
   if (ring.visible) stage.position.setFromMatrixPosition(ring.matrix);
   else { const d = new THREE.Vector3(0, 0, -1).transformDirection(cam.matrixWorld); d.y = 0; d.normalize(); stage.position.copy(eye).addScaledVector(d, 0.6); stage.position.y = eye.y - 0.45; }   // no surface found: in front, below the eye
   stage.rotation.set(0, Math.atan2(eye.x - stage.position.x, eye.z - stage.position.z), 0); stage.scale.setScalar(metres()); light(metres(), stage.position);
-  xr.placed = true; stage.visible = true; ring.visible = false; tag.classList.remove('on');
+  xr.lift = 0; raise(0); xr.placed = true; stage.visible = true; ring.visible = false; tag.classList.remove('on');
 }
 $('exit').onclick = () => { if (xr) xr.session.end(); };
 $('move').onclick = () => { if (!xr) return; xr.placed = false; stage.visible = false; say(xr.hit ? 'Point at the table, then tap' : 'Tap to set it down', true); };
+const lever = $('lift'), knob = lever.firstElementChild;
+function push(e) { const r = lever.getBoundingClientRect(), d = clamp((r.top + r.height / 2 - e.clientY) / 56, -1, 1); if (xr) xr.push = d; knob.style.top = (60 - 56 * d) + 'px'; }
+lever.addEventListener('pointerdown', e => { try { lever.setPointerCapture(e.pointerId); } catch (err) {} lever.classList.add('held'); push(e); });
+lever.addEventListener('pointermove', e => { if (lever.classList.contains('held')) push(e); });
+function letGo() { lever.classList.remove('held'); knob.style.top = '60px'; if (xr) xr.push = 0; }
+lever.addEventListener('pointerup', letGo); lever.addEventListener('pointercancel', letGo);
 overlay.addEventListener('beforexrselect', e => e.preventDefault());                 // touches on the overlay are handled here, not as XR select
 overlay.addEventListener('pointerdown', e => { if (!xr || e.target !== overlay) return; try { overlay.setPointerCapture(e.pointerId); } catch (err) {} touches.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now() }); gesture = null; });
 overlay.addEventListener('pointermove', e => {
@@ -367,7 +394,7 @@ overlay.addEventListener('pointermove', e => {
   if (touches.size === 1) stage.rotation.y += dx * 0.012;
   else if (touches.size === 2) {
     const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (!gesture) gesture = { d, size: xr.size };
-    xr.size = clamp(gesture.size * d / gesture.d, 0.3, 6); stage.scale.setScalar(metres()); light(metres(), stage.position);
+    xr.size = clamp(gesture.size * d / gesture.d, 0.3, 6); stage.scale.setScalar(metres()); light(metres(), stage.position); raise(xr.lift);
   }
 });
 function touchEnd(e) {
@@ -386,6 +413,7 @@ function frame(nowMs, xrFrame) {
   if (Math.abs(apart - apartTo) > 1e-3) { apart += Math.sign(apartTo - apart) * Math.min(Math.abs(apartTo - apart), dt / 0.9); dirty = true; } else apart = apartTo;
   for (const w of waste) if (w.flash > 0) { w.flash -= dt; dirty = true; }
   if (xr) {
+    if (xr.placed && xr.push) { xr.lift = clamp(xr.lift + 0.3 * xr.push * Math.abs(xr.push) * dt, -0.5, 1.5); raise(xr.lift); }      // up to 30 cm a second
     if (!xr.placed && xr.hit && xrFrame) { const r = xrFrame.getHitTestResults(xr.hit), pose = r.length && r[0].getPose(renderer.xr.getReferenceSpace()); ring.visible = !!pose; if (pose) ring.matrix.fromArray(pose.transform.matrix); }
     dirty = true;
   } else {
@@ -395,6 +423,7 @@ function frame(nowMs, xrFrame) {
   if (dirty) { apply(time); ui(); renderer.render(scene, camera); dirty = false; }
 }
 renderer.setAnimationLoop(frame);
+straightIn();
 </script>
 </body>
 </html>
